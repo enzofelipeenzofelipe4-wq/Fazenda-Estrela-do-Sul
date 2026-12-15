@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Fazenda Estrela do Sul</title>
+<style>
+*{box-sizing:border-box}body{margin:0;overflow:hidden;background:#9bd5ff;font-family:system-ui,Arial;color:#fff}#gameRoot{position:fixed;inset:0;overflow:hidden}canvas{display:block}#rotateBtn{position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:20;width:auto;height:42px;padding:0 14px;font-size:13px;border-radius:12px;background:#14251ddd}#hud{position:fixed;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;gap:8px;pointer-events:none} .pill{background:#14251ddd;border:1px solid #ffffff44;border-radius:14px;padding:9px 12px;font-weight:700;text-shadow:0 1px 2px #000}#help{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);background:#14251ddd;border:1px solid #ffffff44;border-radius:14px;padding:9px 13px;text-align:center;font-size:13px;white-space:nowrap}#controls{position:fixed;left:18px;bottom:20px;width:150px;height:150px;border-radius:50%;background:transparent;touch-action:none;display:flex;align-items:center;justify-content:center;z-index:12}
+#steerKnob{position:relative;width:142px;height:142px;border:10px solid rgba(235,240,242,.78);border-radius:50%;background:rgba(255,255,255,.08);box-shadow:0 3px 12px #0005,inset 0 0 5px #fff8;pointer-events:none;transform-origin:center}
+#steerKnob:before,#steerKnob:after{content:"";position:absolute;left:50%;top:4px;width:9px;height:58px;border-radius:8px;background:rgba(235,240,242,.8);transform:translateX(-50%);transform-origin:50% 100%}
+#steerKnob:after{top:auto;bottom:4px;height:58px;transform:translateX(-50%) rotate(120deg);transform-origin:50% 0}
+#steerKnob i{position:absolute;left:50%;top:50%;width:9px;height:58px;border-radius:8px;background:rgba(235,240,242,.8);transform:translate(-50%,-2px) rotate(-120deg);transform-origin:50% 0}
+#steerKnob b{position:absolute;left:50%;top:50%;width:34px;height:34px;border-radius:50%;background:rgba(235,240,242,.9);transform:translate(-50%,-50%);box-shadow:inset 0 0 0 4px #7c8588}button{border:2px solid #ffffff88;border-radius:20px;background:linear-gradient(145deg,#304b3bdd,#10251fee);color:white;font-size:27px;font-weight:900;touch-action:none;box-shadow:0 5px 12px #0007; -webkit-tap-highlight-color:transparent}button:active{transform:scale(.94);background:#527b42}#action{position:fixed;bottom:158px;right:14px;width:148px;height:66px;font-size:14px;background:linear-gradient(145deg,#48a844,#17602c);border-radius:18px}#pedals{position:fixed;right:14px;bottom:18px;display:flex;gap:8px}#pedals button{width:70px;height:64px;font-size:12px;line-height:1.15;background:linear-gradient(145deg,#3b5969ee,#172b38ee)}#gas{background:linear-gradient(145deg,#419b42,#155b27)!important}#machine{position:fixed;right:14px;bottom:236px;width:116px;height:54px;font-size:13px;background:linear-gradient(145deg,#d18b28,#784414)}#help{max-width:calc(100vw - 24px);white-space:normal;bottom:142px;font-size:11px}#toast{position:fixed;top:70px;left:50%;transform:translateX(-50%);background:#17351feF;padding:10px 16px;border-radius:12px;display:none;font-weight:700}
+@media (max-width:700px){#hud .pill{font-size:13px;padding:7px 9px}#controls{width:142px;height:142px;bottom:14px;left:12px}#steerKnob{width:136px;height:136px}#pedals{right:10px;bottom:14px}#pedals button{width:82px;height:72px}#machine{right:10px;bottom:105px}#action{right:10px;bottom:170px;width:148px}}
+</style>
+</head><body>
+<div id="gameRoot">
+<div id="hud"><div class="pill">🚜 Fazenda Estrela do Sul</div><div class="pill" id="money">💰 R$ 5.000</div></div>
+<div id="toast"></div>
+<button id="rotateBtn">⛶ TELA DEITADA</button>
+<div id="controls" aria-label="Volante para virar"><div id="steerKnob"><i></i><b></b></div></div>
+<div id="pedals"><button id="brake">FREIO<br>■</button><button id="gas">ACELERAR<br>▲</button></div>
+<button id="machine">🚜 TROCAR MÁQUINA</button><button id="action">▶ LIGAR COLHEITA</button>
+<div id="help">Arraste a tela para girar a câmera • volante e pedais dirigem</div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script>
+(()=>{
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x9bd5ff);scene.fog=new THREE.Fog(0x9bd5ff,45,105);
+const camera=new THREE.PerspectiveCamera(60,innerWidth/innerHeight,.1,200);const renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:'high-performance'});renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.15));renderer.shadowMap.enabled=false;document.getElementById('gameRoot').appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xe5f5ff,0x55713c,2));const sun=new THREE.DirectionalLight(0xffffff,2.1);sun.position.set(-20,35,15);sun.castShadow=false;scene.add(sun);
+const mat=(c)=>new THREE.MeshLambertMaterial({color:c});
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(180,180),mat(0x57943e));ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
+// farm paths
+function slab(x,z,w,d,color){let m=new THREE.Mesh(new THREE.BoxGeometry(w,.08,d),mat(color));m.position.set(x,.04,z);m.receiveShadow=true;scene.add(m)}slab(0,-3,9,80,0xb99a68);slab(-24,0,16,5,0xb99a68);
+// Plantação otimizada para celular: menos plantas e menos peças por planta.
+const cropGroup=new THREE.Group();scene.add(cropGroup);
+const stemMat=mat(0x718b37), leafMat=mat(0x83a64a), podMat=mat(0x9b9847);
+for(let r=0;r<9;r++)for(let i=0;i<22;i++){
+ let x=9+r*1.35,z=-18+i*1.65;
+ let plant=new THREE.Group();
+ let stalk=new THREE.Mesh(new THREE.CylinderGeometry(.035,.055,.72,5),stemMat);stalk.position.y=.36;plant.add(stalk);
+ for(let side of [-1,1]){
+  let leaf=new THREE.Mesh(new THREE.SphereGeometry(.13,5,4),leafMat);
+  leaf.scale.set(1.5,.48,.7);leaf.position.set(side*.16,.42,0);leaf.rotation.z=side*.35;plant.add(leaf);
+  let pod=new THREE.Mesh(new THREE.CapsuleGeometry(.035,.10,2,4),podMat);
+  pod.position.set(side*.12,.25,.07);pod.rotation.z=side*.45;plant.add(pod);
+ }
+ plant.position.set(x,0,z);cropGroup.add(plant);
+}
+// barn
+function building(x,z,w,h,d,color){let b=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(color));b.position.set(x,h/2,z);b.castShadow=true;b.receiveShadow=true;scene.add(b);return b}building(-17, -15,10,5,9,0xb83b2c);let roof=new THREE.Mesh(new THREE.ConeGeometry(7,3,4),mat(0x6d3027));roof.rotation.y=Math.PI/4;roof.scale.set(1,.55,.85);roof.position.set(-17,6,-15);scene.add(roof);building(-17,-10,3,3,.2,0x4a281d);
+// silo
+let silo=new THREE.Mesh(new THREE.CylinderGeometry(2,2,8,16),mat(0xc6cbd0));silo.position.set(-25,4,-16);silo.castShadow=true;scene.add(silo);let cap=new THREE.Mesh(new THREE.ConeGeometry(2.1,1.6,16),mat(0x777f88));cap.position.set(-25,8.8,-16);scene.add(cap);
+// trees
+for(let i=0;i<18;i++){let x=(i%6)*13-38,z=Math.floor(i/6)*18-26;if(x>-5&&x<25)continue;let trunk=new THREE.Mesh(new THREE.CylinderGeometry(.25,.4,2.5,5),mat(0x69452b));trunk.position.set(x,1.25,z);scene.add(trunk);let crown=new THREE.Mesh(new THREE.SphereGeometry(2.2,6,5),mat(0x286b32));crown.position.set(x,3.5,z);crown.castShadow=true;scene.add(crown)}
+// Massey Ferguson 7722 inspirado no trator da foto, frente voltada para -Z
+const tractor=new THREE.Group();scene.add(tractor);tractor.position.set(0,0,10);
+function box(parent,w,h,d,x,y,z,c,opts={}){let m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshStandardMaterial({color:c,roughness:opts.roughness??.78,metalness:opts.metalness??0,transparent:opts.transparent??false,opacity:opts.opacity??1}));m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m}
+function cyl(parent,rt,rb,h,x,y,z,c,segments=16){let m=new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,segments),mat(c));m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m}
+// chassis and long red bonnet
+box(tractor,1.65,.62,3.7,0,1.12,-.05,0x282828);
+box(tractor,1.72,.92,2.25,0,1.62,-.88,0xc92525);
+box(tractor,1.55,.48,.72,0,1.34,-2.05,0xb91f20);
+// black front grille and silver frame
+box(tractor,1.18,.72,.09,0,1.45,-2.25,0x171b1d);
+box(tractor,1.28,.08,.12,0,1.86,-2.24,0xbfc4c6);
+for(let x of [-.48,.48]){box(tractor,.23,.2,.12,x,1.95,-2.22,0xe8e5d7);box(tractor,.18,.16,.12,x,1.08,-2.22,0xe8e5d7)}
+// front ballast / weight block
+box(tractor,1.45,.42,.5,0,.77,-2.48,0x34383a);
+for(let i=0;i<4;i++)box(tractor,1.18,.075,.16,0,.62-i*.09,-2.67,0x4b5052);
+// cab set behind bonnet: glass, dark pillars, roof
+box(tractor,1.48,1.62,1.55,0,2.23,.52,0x172126);
+box(tractor,1.34,1.36,1.4,0,2.27,.52,0x6e9eaa,{transparent:true,opacity:.48});
+for(let x of [-.72,.72])for(let z of [-.2,1.23])box(tractor,.12,1.68,.12,x,2.25,z,0x202629);
+box(tractor,1.72,.18,1.78,0,3.12,.52,0x24292b);
+box(tractor,1.58,.08,1.62,0,3.22,.52,0x44494b);
+// rear red fenders
+for(let x of [-1,1]){box(tractor,.3,.22,1.75,x,1.72,1.05,0xb51e20);box(tractor,.12,.45,.18,x*1.08,1.5,1.05,0x8f1719)}
+// exhaust stack and mirrors
+cyl(tractor,.055,.07,.92,-.62,2.55,-1.15,0x202426,10);
+box(tractor,.11,.08,.2,-.62,3.03,-1.15,0x202426);
+for(let x of [-1,1]){box(tractor,.06,.55,.06,x*.9,2.5,.05,0x202426);box(tractor,.28,.18,.12,x*1.02,2.78,.05,0x202426)}
+// Rodas com suspensão arcade, rotação e direção nas rodas dianteiras
+const wheels=[];
+for(let side of [-1,1]){
+ for(let spec of [{z:1.18,r:.91,rear:true},{z:-1.62,r:.57,rear:false}]){
+  let x=side*1.03,r=spec.r,z=spec.z;
+  const assembly=new THREE.Group();assembly.position.set(x,r,z);tractor.add(assembly);
+  let tire=new THREE.Mesh(new THREE.CylinderGeometry(r,r,.42,28),new THREE.MeshLambertMaterial({color:0x17191a}));tire.rotation.z=Math.PI/2;tire.castShadow=true;assembly.add(tire);
+  let hub=new THREE.Mesh(new THREE.CylinderGeometry(r*.48,r*.48,.445,18),new THREE.MeshLambertMaterial({color:0x9da3a5}));hub.rotation.z=Math.PI/2;assembly.add(hub);
+  let cap=new THREE.Mesh(new THREE.CylinderGeometry(r*.18,r*.18,.46,12),mat(0x555b5e));cap.rotation.z=Math.PI/2;assembly.add(cap);
+  // Cravos agrícolas distribuídos na banda de rodagem, ao redor do eixo do pneu
+  const lugCount=spec.rear?24:20;
+  for(let j=0;j<lugCount;j++){
+   let a=j*Math.PI*2/lugCount;
+   let lug=new THREE.Mesh(new THREE.BoxGeometry(.46,.17,.30),mat(0x252829));
+   lug.position.set(0,Math.cos(a)*(r+.015),Math.sin(a)*(r+.015));
+   lug.rotation.x=a;
+   assembly.add(lug);
+  }
+  wheels.push({assembly,tire,rear:spec.rear,side,baseY:r,phase:Math.random()*6.28});
+ }
+}
+// Colheitadeira Massey Ferguson vermelha, com plataforma Draper larga e caracol
+const combine=new THREE.Group();scene.add(combine);combine.visible=false;combine.position.set(8,0,10);
+const combineBody=new THREE.Group();combine.add(combineBody);
+// chassi, motor e laterais vermelhas
+box(combineBody,2.65,1.15,3.45,0,1.55,.05,0xb91f25);
+box(combineBody,2.35,.9,1.55,0,2.18,.72,0xc9252b);
+box(combineBody,2.1,.22,2.5,0,2.72,.15,0x99191e);
+box(combineBody,2.15,.95,1.35,0,2.65,.15,0x262c2e); // cabine
+box(combineBody,1.95,.72,1.22,0,2.68,.15,0x78a9b8,{transparent:true,opacity:.62});
+for(const x of [-.98,.98])for(const z of [-.42,.72])box(combineBody,.09,1.05,.1,x,2.62,z,0x252a2c);
+box(combineBody,2.35,.16,1.45,0,3.2,.15,0xe4e3df); // teto claro
+// tanque graneleiro aberto e tampa
+box(combineBody,2.15,.52,1.65,0,3.35,1.05,0x3c4142);
+box(combineBody,1.9,.12,1.4,0,3.66,1.05,0x686d6e);
+// tubo de descarga lateral
+let auger=box(combineBody,.13,.13,3.3,1.55,3.2,.55,0x777d80);auger.rotation.y=-.28;
+box(combineBody,.2,.2,.28,2.98,3.2,1.0,0x555b5d);
+// traseira, escada e detalhes
+box(combineBody,2.45,.42,.25,0,1.25,1.82,0x8d171c);
+for(let i=0;i<5;i++)box(combineBody,.08,.08,.42,-1.42,1.0+i*.18,.65,0x55595a);
+// plataforma de corte larga à frente (-Z): estrutura, laterais e lâmina
+const header=new THREE.Group();header.position.set(0,.78,-2.42);combine.add(header);
+box(header,6.7,.22,.42,0,0,-.05,0x303638);
+box(header,6.85,.25,.24,0,-.08,-.27,0xc51f27);
+for(const x of [-3.3,3.3])box(header,.16,.72,.72,x,.28,-.05,0xc51f27);
+box(header,6.35,.12,.18,0,.4,.08,0x60676a); // barra superior
+// caracol (auger) e eixo
+const reel=new THREE.Group();reel.position.set(0,.48,.18);header.add(reel);
+const reelAxle=new THREE.Mesh(new THREE.CylinderGeometry(.075,.075,6.25,16),mat(0x303638));reelAxle.rotation.z=Math.PI/2;reel.add(reelAxle);
+for(let x=-3.05;x<=3.05;x+=.5){
+ const spoke=new THREE.Mesh(new THREE.BoxGeometry(.055,.9,.055),mat(0x9da3a5));spoke.position.set(x,0,0);reel.add(spoke);
+ for(const side of [-1,1]){const tine=new THREE.Mesh(new THREE.BoxGeometry(.06,.48,.06),mat(0xb9bfc0));tine.position.set(x,side*.55,0);reel.add(tine)}
+}
+for(let side of [-1,1]){const ring=new THREE.Mesh(new THREE.TorusGeometry(.53,.045,7,28),mat(0x25292a));ring.position.x=side*2.95;reel.add(ring)}
+// divisor pontudo nas extremidades da plataforma
+for(const side of [-1,1]){const divider=new THREE.Mesh(new THREE.ConeGeometry(.18,.9,4),mat(0xd6d7d4));divider.position.set(side*3.25,-.05,-.55);divider.rotation.x=Math.PI/2;header.add(divider)}
+// pneus dianteiros grandes e traseiros menores
+const combineWheels=[];
+for(const side of [-1,1]){
+ for(const spec of [{z:-.35,r:.78,x:1.38},{z:1.2,r:.48,x:1.28}]){
+  const tire=new THREE.Mesh(new THREE.CylinderGeometry(spec.r,spec.r,.42,28),mat(0x17191a));tire.rotation.z=Math.PI/2;tire.position.set(side*spec.x,spec.r,spec.z);combine.add(tire);combineWheels.push(tire);
+  const hub=new THREE.Mesh(new THREE.CylinderGeometry(spec.r*.42,spec.r*.42,.45,18),mat(0x9da3a5));hub.rotation.z=Math.PI/2;hub.position.copy(tire.position);combine.add(hub);
+ }
+}
+let activeVehicle=tractor,usingCombine=false;document.getElementById('machine').onclick=()=>{usingCombine=!usingCombine;tractor.visible=!usingCombine;combine.visible=usingCombine;activeVehicle=usingCombine?combine:tractor;toast(usingCombine?'Colheitadeira selecionada 🌾':'Massey Ferguson 7722 selecionado 🚜')};
+// small MF-style side details and decals
+box(tractor,.035,.18,1.2,.88,1.67,-.95,0xe8e2d2);
+box(tractor,.035,.18,.75,.89,1.68,.05,0xe8e2d2);
+document.getElementById('rotateBtn').onclick=async()=>{try{if(!document.fullscreenElement)await document.documentElement.requestFullscreen();if(screen.orientation?.lock)await screen.orientation.lock('landscape');toast('Tela deitada ativada! 📱')}catch(e){toast('Gire o celular de lado para jogar 📱')}};
+let speed=0,steer=0,money=5000,harvested=0;const keys={};let toastTimer;function toast(t){let el=document.getElementById('toast');el.textContent=t;el.style.display='block';clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.style.display='none',1900)}
+addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key))e.preventDefault()});addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+const binds={gas:['w','arrowup'],brake:['s','arrowdown']};for(let [id,arr] of Object.entries(binds)){let el=document.getElementById(id);el.addEventListener('pointerdown',e=>{e.preventDefault();el.setPointerCapture?.(e.pointerId);arr.forEach(k=>keys[k]=true)});for(let ev of ['pointerup','pointercancel','lostpointercapture'])el.addEventListener(ev,()=>arr.forEach(k=>keys[k]=false))}
+let wheelInput=0,draggingWheel=false;const wheel=document.getElementById('controls'),knob=document.getElementById('steerKnob');function wheelMove(e){const r=wheel.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;const dx=e.clientX-cx,dy=e.clientY-cy;wheelInput=THREE.MathUtils.clamp(dx/(r.width*.43),-1,1);knob.style.transform=`rotate(${wheelInput*145}deg)`}wheel.addEventListener('pointerdown',e=>{e.preventDefault();draggingWheel=true;wheel.setPointerCapture(e.pointerId);wheelMove(e)});wheel.addEventListener('pointermove',e=>{if(draggingWheel)wheelMove(e)});for(let ev of ['pointerup','pointercancel','lostpointercapture'])wheel.addEventListener(ev,()=>{draggingWheel=false;wheelInput=0;knob.style.transform='rotate(0deg)' });
+
+// Câmera orbitável estilo simulador: arraste o dedo na área livre para olhar ao redor.
+let camYaw=0,camPitch=.34,camDistance=17,camDragging=false,camLastX=0,camLastY=0;
+const gameCanvas=renderer.domElement;
+gameCanvas.style.touchAction='none';
+gameCanvas.addEventListener('pointerdown',e=>{
+ if(e.pointerType==='mouse' && e.button!==0)return;
+ const el=document.elementFromPoint(e.clientX,e.clientY);
+ if(el && el.closest('button,#controls,#pedals,#hud,#help'))return;
+ camDragging=true;camLastX=e.clientX;camLastY=e.clientY;
+ gameCanvas.setPointerCapture(e.pointerId);
+});
+gameCanvas.addEventListener('pointermove',e=>{
+ if(!camDragging)return;
+ const dx=e.clientX-camLastX,dy=e.clientY-camLastY;
+ camLastX=e.clientX;camLastY=e.clientY;
+ camYaw-=dx*.008;
+ camPitch=THREE.MathUtils.clamp(camPitch+dy*.006,.12,.88);
+});
+for(const ev of ['pointerup','pointercancel','lostpointercapture'])
+ gameCanvas.addEventListener(ev,()=>camDragging=false);
+
+let harvesting=false,harvestClock=0,strawClock=0;
+const strawGroup=new THREE.Group();scene.add(strawGroup);
+function toggleHarvest(){
+ if(!usingCombine){toast('Primeiro selecione a colheitadeira 🌾');return}
+ harvesting=!harvesting;
+ const b=document.getElementById('action');
+ b.textContent=harvesting?'■ DESLIGAR COLHEITA':'▶ LIGAR COLHEITA';
+ b.style.background=harvesting?'linear-gradient(145deg,#c84b35,#76251b)':'linear-gradient(145deg,#48a844,#17602c)';
+ toast(harvesting?'Plataforma ligada! Pode avançar sobre a soja 🌾':'Colheitadeira desligada');
+}
+document.getElementById('action').onclick=toggleHarvest;
+function harvestPass(){
+ if(!harvesting||!usingCombine)return;
+ let removed=0;
+ const local=new THREE.Vector3();
+ for(let i=cropGroup.children.length-1;i>=0;i--){
+  const plant=cropGroup.children[i];local.copy(plant.position);combine.worldToLocal(local);
+  // A plataforma fica na frente da máquina (lado -Z), alinhada com sua largura.
+  if(local.z>-3.25&&local.z<-1.75&&Math.abs(local.x)<3.35){cropGroup.remove(plant);removed++}
+ }
+ if(removed){money+=removed*35;harvested+=removed;document.getElementById('money').textContent='💰 R$ '+money.toLocaleString('pt-BR')}return removed;
+}
+function dropStraw(){
+ // fileira de palha picada depositada atrás da máquina, no rastro da colheita
+ const piece=new THREE.Mesh(new THREE.BoxGeometry(1.25,.055,.34),mat(0xc8ad65));
+ piece.position.set((Math.random()-.5)*1.1,.045,2.05+Math.random()*.25);
+ piece.rotation.y=(Math.random()-.5)*.25;piece.rotation.x=(Math.random()-.5)*.12;
+ combine.localToWorld(piece.position);piece.rotation.y+=combine.rotation.y;strawGroup.add(piece);
+ while(strawGroup.children.length>180)strawGroup.remove(strawGroup.children[0]);
+}
+const clock=new THREE.Clock();function animate(){requestAnimationFrame(animate);let dt=Math.min(clock.getDelta(),.04);let forward=keys.w||keys.arrowup,back=keys.s||keys.arrowdown;if(forward)speed=Math.min(speed+dt*4.2,8);else if(back)speed=Math.max(speed-dt*8,-2.8);else speed*=Math.pow(.16,dt);steer=THREE.MathUtils.damp(steer,wheelInput*.58,7,dt);activeVehicle.rotation.y-=steer*speed*.12*dt;let dir=new THREE.Vector3(Math.sin(activeVehicle.rotation.y),0,Math.cos(activeVehicle.rotation.y));activeVehicle.position.addScaledVector(dir,-speed*dt);activeVehicle.position.x=THREE.MathUtils.clamp(activeVehicle.position.x,-42,42);activeVehicle.position.z=THREE.MathUtils.clamp(activeVehicle.position.z,-38,38);wheels.forEach(w=>{w.assembly.rotation.x+=speed*dt*1.65;const bump=Math.sin(clock.elapsedTime*7+w.phase)*Math.min(Math.abs(speed)*.008,.055);const bodyRoll=Math.sin(clock.elapsedTime*5+w.phase)*Math.min(Math.abs(speed)*.003,.025);w.assembly.position.y=w.baseY+bump;w.assembly.rotation.z=bodyRoll;if(!w.rear)w.assembly.rotation.y=steer*.55;});tractor.rotation.z=THREE.MathUtils.lerp(tractor.rotation.z,steer*speed*.012,.08);if(usingCombine){combineWheels.forEach(w=>{w.rotation.x+=speed*dt*1.5});if(harvesting&&Math.abs(speed)>.35){harvestClock+=dt;strawClock+=dt;if(harvestClock>.12){const cut=harvestPass();if(cut>0){for(let n=0;n<Math.min(cut,4);n++)dropStraw()}harvestClock=0}if(strawClock>.32){strawClock=0}reel.rotation.x+=dt*4.5}}else if(harvesting){harvesting=false;document.getElementById('action').textContent='▶ LIGAR COLHEITA'}const followYaw=activeVehicle.rotation.y+Math.PI+camYaw;
+ const horizontal=Math.cos(camPitch)*camDistance;
+ const target=new THREE.Vector3(
+  activeVehicle.position.x+Math.sin(followYaw)*horizontal,
+  activeVehicle.position.y+2.0+Math.sin(camPitch)*camDistance,
+  activeVehicle.position.z+Math.cos(followYaw)*horizontal
+ );
+ camera.position.lerp(target,1-Math.pow(.001,dt));
+ camera.lookAt(activeVehicle.position.x,1.45,activeVehicle.position.z);
+ renderer.render(scene,camera)}animate();addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.15))});screen.orientation?.addEventListener?.('change',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+})();
+</script></body></html>
